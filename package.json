@@ -1,0 +1,33 @@
+{
+  "name": "dmarket-backend",
+  "private": true,
+  "version": "0.1.0",
+  "description": "DMarket / NextCommerce Multi-Vendor Marketplace Backend Microservices Monorepo",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=20.11.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev --ui=stream --concurrency=16",
+    "start:all": "turbo run dev --ui=stream --concurrency=16",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "format": "prettier --write \"**/*.{ts,js,mjs,cjs,json,md,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,js,mjs,cjs,json,md,yml,yaml}\"",
+    "clean": "turbo run clean && node infrastructure/scripts/clean.mjs",
+    "infra:up": "docker compose -f infrastructure/docker-compose/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infrastructure/docker-compose/docker-compose.yml down",
+    "infra:logs": "docker compose -f infrastructure/docker-compose/docker-compose.yml logs -f",
+    "db:init": "node infrastructure/scripts/init-databases.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.19",
+    "prettier": "^3.5.3",
+    "turbo": "^2.11.13",
+    "typescript": "^5.8.3"
+  }
+}

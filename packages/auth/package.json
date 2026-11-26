@@ -1,0 +1,27 @@
+{
+  "name": "@dmarket/auth",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@dmarket/common": "workspace:*",
+    "@nestjs/common": "^11.2.12",
+    "@nestjs/core": "^11.2.12",
+    "jose": "^5.10.0"
+  },
+  "devDependencies": {
+    "@dmarket/eslint-config": "workspace:*",
+    "@dmarket/typescript-config": "workspace:*",
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.15.19",
+    "eslint": "^9.26.0",
+    "typescript": "^5.8.3"
+  }
+}

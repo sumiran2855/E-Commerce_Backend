@@ -1,0 +1,67 @@
+services:
+  mongodb:
+    image: mongo:8.0
+    container_name: dmarket-mongodb
+    command: ['--replSet', 'rs0', '--bind_ip_all']
+    ports:
+      - '27017:27017'
+    volumes:
+      - dmarket_mongo_data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand("ping").ok']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: dmarket-redis
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - dmarket_redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  localstack:
+    image: localstack/localstack:4.0
+    container_name: dmarket-localstack
+    ports:
+      - '4566:4566'
+    environment:
+      - SERVICES=s3,sns,sqs
+      - AWS_DEFAULT_REGION=ap-south-1
+    volumes:
+      - dmarket_localstack_data:/var/lib/localstack
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:4566/_localstack/health']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:4.0-management-alpine
+    container_name: dmarket-rabbitmq
+    ports:
+      - '5672:5672'
+      - '15672:15672'
+    environment:
+      - RABBITMQ_DEFAULT_USER=dmarket
+      - RABBITMQ_DEFAULT_PASS=dmarket_dev_pass
+    volumes:
+      - dmarket_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  dmarket_mongo_data:
+  dmarket_redis_data:
+  dmarket_localstack_data:
+  dmarket_rabbitmq_data:

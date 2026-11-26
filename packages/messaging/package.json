@@ -1,0 +1,31 @@
+{
+  "name": "@dmarket/messaging",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@aws-sdk/client-sns": "^3.1178.0",
+    "@aws-sdk/client-sqs": "^3.1178.0",
+    "@dmarket/event-contracts": "workspace:*",
+    "@nestjs/common": "^11.2.12",
+    "amqplib": "^2.4.1"
+  },
+  "devDependencies": {
+    "@dmarket/eslint-config": "workspace:*",
+    "@dmarket/typescript-config": "workspace:*",
+    "@types/amqplib": "^2.2.1",
+    "@types/jest": "^29.5.14",
+    "eslint": "^9.26.0",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.3.2",
+    "typescript": "^5.8.3"
+  }
+}

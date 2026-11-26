@@ -1,0 +1,23 @@
+{
+  "name": "@dmarket/testing",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@dmarket/event-contracts": "workspace:*",
+    "@dmarket/messaging": "workspace:*"
+  },
+  "devDependencies": {
+    "@dmarket/eslint-config": "workspace:*",
+    "@dmarket/typescript-config": "workspace:*",
+    "eslint": "^9.26.0",
+    "typescript": "^5.8.3"
+  }
+}
