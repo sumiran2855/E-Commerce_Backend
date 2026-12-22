@@ -19,6 +19,12 @@ export class CartItem {
 
   @Prop({ required: true })
   displayPriceInPaise: number;
+
+  @Prop()
+  titleSnapshot?: string;
+
+  @Prop()
+  imageSnapshot?: string;
 }
 
 @Schema({ timestamps: true, collection: 'carts' })

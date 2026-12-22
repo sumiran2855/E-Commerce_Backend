@@ -1,0 +1,28 @@
+{
+  "name": "@dmarket/redis",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.2.12",
+    "ioredis": "^5.4.1"
+  },
+  "devDependencies": {
+    "@dmarket/eslint-config": "workspace:*",
+    "@dmarket/typescript-config": "workspace:*",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.15.19",
+    "eslint": "^9.26.0",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.3.2",
+    "typescript": "^5.8.3"
+  }
+}

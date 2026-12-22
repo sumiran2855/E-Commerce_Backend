@@ -17,6 +17,7 @@
     "@dmarket/config": "workspace:*",
     "@dmarket/logger": "workspace:*",
     "@dmarket/observability": "workspace:*",
+    "@dmarket/redis": "workspace:*",
     "@dmarket/validation": "workspace:*",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",

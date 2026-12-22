@@ -50,6 +50,36 @@ export class OrderItemSnapshot {
 
   @Prop({ required: true, min: 1 })
   quantity: number;
+
+  @Prop()
+  imageSnapshot?: string;
+}
+
+@Schema({ _id: false })
+export class ShippingAddressSnapshot {
+  @Prop({ required: true })
+  fullName: string;
+
+  @Prop({ required: true })
+  phone: string;
+
+  @Prop({ required: true })
+  line1: string;
+
+  @Prop()
+  line2?: string;
+
+  @Prop({ required: true })
+  city: string;
+
+  @Prop({ required: true })
+  state: string;
+
+  @Prop({ required: true })
+  pincode: string;
+
+  @Prop()
+  landmark?: string;
 }
 
 @Schema({ timestamps: true, collection: 'orders' })
@@ -63,8 +93,23 @@ export class Order {
   @Prop({ type: String, enum: Object.values(OrderStatus), default: OrderStatus.PENDING })
   status: OrderStatus;
 
+  @Prop({ default: 'PENDING_PAYMENT' })
+  paymentStatus: string;
+
+  @Prop({ default: 'standard' })
+  deliveryMethod: string;
+
   @Prop({ type: [OrderItemSnapshot], required: true })
   items: OrderItemSnapshot[];
+
+  @Prop({ type: ShippingAddressSnapshot })
+  shippingAddress?: ShippingAddressSnapshot;
+
+  @Prop({ default: 0 })
+  subtotalInPaise: number;
+
+  @Prop({ default: 0 })
+  deliveryChargeInPaise: number;
 
   @Prop({ required: true })
   totalInPaise: number;

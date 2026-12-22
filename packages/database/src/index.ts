@@ -10,7 +10,7 @@ export interface DatabaseModuleOptions {
 export function createDatabaseModule(options: DatabaseModuleOptions): DynamicModule {
   const isProd = process.env['NODE_ENV'] === 'production';
 
-  const moduleOptions = {
+  const moduleOptions: MongooseModuleOptions = {
     dbName: options.dbName,
     lazyConnection: !isProd,
     maxPoolSize: 20,
@@ -28,7 +28,7 @@ export function createDatabaseModule(options: DatabaseModuleOptions): DynamicMod
       }
       return connection;
     },
-  } as MongooseModuleOptions;
+  };
 
   return MongooseModule.forRoot(options.uri, moduleOptions);
 }

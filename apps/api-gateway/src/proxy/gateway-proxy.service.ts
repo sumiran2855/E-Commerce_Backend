@@ -57,6 +57,9 @@ export class GatewayProxyService {
     if (req.headers.cookie) {
       headers['cookie'] = req.headers.cookie;
     }
+    if (req.headers['x-guest-session-id']) {
+      headers['x-guest-session-id'] = String(req.headers['x-guest-session-id']);
+    }
 
     try {
       const upstream = await fetch(targetUrl, {
