@@ -111,6 +111,24 @@ export class Order {
   @Prop({ default: 0 })
   deliveryChargeInPaise: number;
 
+  @Prop({ index: true })
+  couponId?: string;
+
+  @Prop({ uppercase: true, trim: true })
+  couponCode?: string;
+
+  @Prop({ default: 0, min: 0 })
+  couponDiscountInPaise: number;
+
+  @Prop({ default: false })
+  couponFreeDelivery: boolean;
+
+  @Prop()
+  couponRedemptionId?: string;
+
+  @Prop({ type: String, enum: ['RESERVED', 'REDEEMED', 'RELEASED', 'RESTORED'] })
+  couponRedemptionStatus?: 'RESERVED' | 'REDEEMED' | 'RELEASED' | 'RESTORED';
+
   @Prop({ required: true })
   totalInPaise: number;
 }

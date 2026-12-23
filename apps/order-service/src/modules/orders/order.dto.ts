@@ -9,6 +9,7 @@ import {
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
   MinLength,
   ValidateNested,
@@ -119,4 +120,18 @@ export class CreateOrderDto {
   @IsOptional()
   @IsIn(['standard', 'express'])
   deliveryMethod?: 'standard' | 'express';
+
+  @ApiPropertyOptional({ example: 'WELCOME150', description: 'Optional coupon code to apply' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  couponCode?: string;
+}
+
+export class OrderActionReasonDto {
+  @ApiPropertyOptional({ example: 'Customer requested cancellation' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
+  reason?: string;
 }

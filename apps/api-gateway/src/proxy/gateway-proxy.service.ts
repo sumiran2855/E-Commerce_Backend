@@ -18,6 +18,7 @@ export class GatewayProxyService {
     { prefix: '/api/v1/orders', target: this.env.ORDER_SERVICE_URL },
     { prefix: '/api/v1/payments', target: this.env.PAYMENT_SERVICE_URL },
     { prefix: '/api/v1/promotions', target: this.env.PROMOTION_SERVICE_URL },
+    { prefix: '/api/v1/coupons', target: this.env.PROMOTION_SERVICE_URL },
     { prefix: '/api/v1/shipping', target: this.env.SHIPPING_SERVICE_URL },
     { prefix: '/api/v1/notifications', target: this.env.NOTIFICATION_SERVICE_URL },
     { prefix: '/api/v1/reviews', target: this.env.REVIEW_SERVICE_URL },

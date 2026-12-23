@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 
 export class RegisterDto {
   @ApiProperty({ example: 'Aarav Sharma' })
@@ -33,4 +33,21 @@ export class RefreshTokenDto {
   @IsOptional()
   @IsString()
   refreshToken?: string;
+}
+
+export class VerifyEmailOtpDto {
+  @ApiProperty({ example: 'aarav@nextcommerce.in' })
+  @IsEmail()
+  email: string;
+
+  @ApiProperty({ example: '482910', description: '6-digit email verification code' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'Verification code must be exactly 6 digits' })
+  code: string;
+}
+
+export class ResendEmailOtpDto {
+  @ApiProperty({ example: 'aarav@nextcommerce.in' })
+  @IsEmail()
+  email: string;
 }

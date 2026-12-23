@@ -1,9 +1,24 @@
 import { randomBytes } from 'node:crypto';
-import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+  Req,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { CORRELATION_ID_HEADER, createSuccessResponse } from '@dmarket/common';
-import { LoginDto, RefreshTokenDto, RegisterDto } from '../dto/auth.dto';
+import {
+  LoginDto,
+  RefreshTokenDto,
+  RegisterDto,
+  ResendEmailOtpDto,
+  VerifyEmailOtpDto,
+} from '../dto/auth.dto';
 import { AuthenticationService } from '../services/authentication.service';
 import { JwtKeyService } from '../services/jwt-key.service';
 
@@ -16,11 +31,37 @@ export class AuthenticationController {
   ) {}
 
   @Post('register')
-  @ApiOperation({ summary: 'Register a new customer identity' })
+  @ApiOperation({ summary: 'Register a new customer identity and send 6-digit email OTP' })
   async register(@Body() dto: RegisterDto, @Req() req: Request) {
     const correlationId = String(req.headers[CORRELATION_ID_HEADER] ?? crypto.randomUUID());
     const user = await this.authService.register(dto, correlationId);
-    return createSuccessResponse(user, 'Registration successful');
+    return createSuccessResponse(
+      user,
+      'Registration successful. Please verify the 6-digit code sent to your email.',
+    );
+  }
+
+  @Post('verify-email-otp')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Verify 6-digit email OTP and issue authenticated session' })
+  async verifyEmailOtp(
+    @Body() dto: VerifyEmailOtpDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.verifyEmailOtp(dto);
+    this.setSessionCookies(res, result.refreshToken);
+    return createSuccessResponse(
+      { accessToken: result.accessToken, user: result.user },
+      'Email verified successfully',
+    );
+  }
+
+  @Post('resend-email-otp')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Resend a fresh 6-digit email verification code' })
+  async resendEmailOtp(@Body() dto: ResendEmailOtpDto) {
+    const result = await this.authService.resendEmailOtp(dto);
+    return createSuccessResponse(result, 'Verification code sent to your email');
   }
 
   @Post('login')
@@ -67,18 +108,12 @@ export class AuthenticationController {
   @Get('me')
   @ApiOperation({ summary: 'Validate Bearer token and return current claims' })
   async me(@Req() req: Request) {
-    const authHeader = req.headers.authorization;
-    if (!authHeader?.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Missing bearer token');
+    const header = req.headers.authorization ?? '';
+    if (!header.startsWith('Bearer ')) {
+      throw new UnauthorizedException('Bearer token required');
     }
-    const claims = await this.jwtKeyService.verifyToken(authHeader.slice(7));
-    return createSuccessResponse(claims);
-  }
-
-  @Get('public-key')
-  @ApiOperation({ summary: 'Return active RS256 public key PEM for service verification' })
-  publicKey() {
-    return createSuccessResponse({ algorithm: 'RS256', publicKey: this.jwtKeyService.getPublicKeyPem() });
+    const claims = await this.jwtKeyService.verifyToken(header.slice(7));
+    return createSuccessResponse(claims, 'Session valid');
   }
 
   private setSessionCookies(res: Response, refreshToken: string): void {
@@ -87,14 +122,15 @@ export class AuthenticationController {
       httpOnly: true,
       secure: isProd,
       sameSite: 'lax',
-      path: '/api/v1/auth',
+      path: '/',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
-    res.cookie('nc_csrf_token', randomBytes(24).toString('hex'), {
+    res.cookie('nc_csrf_token', randomBytes(24).toString('base64url'), {
       httpOnly: false,
       secure: isProd,
       sameSite: 'lax',
       path: '/',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
     });
   }
 }

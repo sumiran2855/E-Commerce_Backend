@@ -1,8 +1,12 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
+  Logger,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -12,10 +16,23 @@ import { UserRole } from '@dmarket/auth';
 import { createDomainEvent } from '@dmarket/event-contracts';
 import { EVENT_PUBLISHER, type EventPublisher } from '@dmarket/messaging';
 import { loadAuthEnv } from '../../../config/auth.env';
-import type { LoginDto, RegisterDto } from '../dto/auth.dto';
+import type {
+  LoginDto,
+  RegisterDto,
+  ResendEmailOtpDto,
+  VerifyEmailOtpDto,
+} from '../dto/auth.dto';
 import { AuthUser, type AuthUserDocument } from '../schemas/auth-user.schema';
+import {
+  EmailVerificationOtp,
+  type EmailVerificationOtpDocument,
+} from '../schemas/email-verification-otp.schema';
 import { RefreshSession, type RefreshSessionDocument } from '../schemas/refresh-session.schema';
 import { JwtKeyService } from './jwt-key.service';
+
+const EMAIL_OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const EMAIL_OTP_COOLDOWN_MS = 30 * 1000; // 30 seconds
+const EMAIL_OTP_MAX_ATTEMPTS = 5;
 
 export interface AuthTokensResult {
   accessToken: string;
@@ -25,17 +42,32 @@ export interface AuthTokensResult {
     email: string;
     name: string;
     role: UserRole;
+    isEmailVerified: boolean;
   };
+}
+
+export interface RegisterResult {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  isEmailVerified: boolean;
+  verificationRequired: boolean;
+  expiresInSeconds: number;
+  devOtp?: string;
 }
 
 @Injectable()
 export class AuthenticationService {
+  private readonly logger = new Logger(AuthenticationService.name);
   private readonly env = loadAuthEnv();
 
   constructor(
     @InjectModel(AuthUser.name) private readonly userModel: Model<AuthUserDocument>,
     @InjectModel(RefreshSession.name)
     private readonly sessionModel: Model<RefreshSessionDocument>,
+    @InjectModel(EmailVerificationOtp.name)
+    private readonly otpModel: Model<EmailVerificationOtpDocument>,
     private readonly jwtKeyService: JwtKeyService,
     @Inject(EVENT_PUBLISHER) private readonly eventPublisher: EventPublisher,
   ) {}
@@ -44,7 +76,66 @@ export class AuthenticationService {
     return createHash('sha256').update(rawToken).digest('hex');
   }
 
-  async register(dto: RegisterDto, correlationId: string) {
+  private hashOtp(email: string, code: string): string {
+    return createHash('sha256').update(`${email.trim().toLowerCase()}:${code}`).digest('hex');
+  }
+
+  private generateSixDigitOtp(): string {
+    return randomInt(100000, 1000000).toString();
+  }
+
+  private async issueEmailVerificationOtp(
+    user: AuthUserDocument,
+    enforceCooldown = false,
+  ): Promise<{ expiresInSeconds: number; devOtp?: string }> {
+    const normalizedEmail = user.email.trim().toLowerCase();
+    const now = new Date();
+
+    if (enforceCooldown) {
+      const latest = await this.otpModel
+        .findOne({ email: normalizedEmail, consumedAt: null })
+        .sort({ createdAt: -1 })
+        .lean();
+
+      if (latest && now.getTime() - new Date(latest.lastSentAt).getTime() < EMAIL_OTP_COOLDOWN_MS) {
+        const waitSec = Math.ceil(
+          (EMAIL_OTP_COOLDOWN_MS - (now.getTime() - new Date(latest.lastSentAt).getTime())) / 1000,
+        );
+        throw new BadRequestException(`Please wait ${waitSec}s before requesting another code.`);
+      }
+    }
+
+    // Invalidate any previous unconsumed verification codes for this email
+    await this.otpModel.updateMany(
+      { email: normalizedEmail, consumedAt: null },
+      { $set: { consumedAt: now } },
+    );
+
+    const code = this.generateSixDigitOtp();
+    const expiresAt = new Date(now.getTime() + EMAIL_OTP_TTL_MS);
+
+    await this.otpModel.create({
+      userId: user._id,
+      email: normalizedEmail,
+      codeHash: this.hashOtp(normalizedEmail, code),
+      expiresAt,
+      attempts: 0,
+      consumedAt: null,
+      lastSentAt: now,
+    });
+
+    const isProd = process.env['NODE_ENV'] === 'production';
+    if (!isProd) {
+      this.logger.log(`[EmailVerificationOTP] To: ${normalizedEmail} | Code: ${code}`);
+    }
+
+    return {
+      expiresInSeconds: Math.floor(EMAIL_OTP_TTL_MS / 1000),
+      ...(!isProd ? { devOtp: code } : {}),
+    };
+  }
+
+  async register(dto: RegisterDto, correlationId: string): Promise<RegisterResult> {
     const normalizedEmail = dto.email.trim().toLowerCase();
     const existing = await this.userModel.findOne({ email: normalizedEmail }).lean();
     if (existing) {
@@ -57,7 +148,10 @@ export class AuthenticationService {
       name: dto.name.trim(),
       passwordHash,
       role: UserRole.CUSTOMER,
+      isEmailVerified: false,
     });
+
+    const otpMeta = await this.issueEmailVerificationOtp(created, false);
 
     await this.eventPublisher.publish(
       createDomainEvent('user.registered', 'auth-service', correlationId, {
@@ -72,6 +166,102 @@ export class AuthenticationService {
       email: created.email,
       name: created.name,
       role: created.role,
+      isEmailVerified: false,
+      verificationRequired: true,
+      expiresInSeconds: otpMeta.expiresInSeconds,
+      ...(otpMeta.devOtp ? { devOtp: otpMeta.devOtp } : {}),
+    };
+  }
+
+  async verifyEmailOtp(dto: VerifyEmailOtpDto): Promise<AuthTokensResult> {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const user = await this.userModel.findOne({ email: normalizedEmail });
+    if (!user) {
+      throw new NotFoundException('Account not found for this email address');
+    }
+
+    if (user.isEmailVerified) {
+      return this.issueSessionTokens(user);
+    }
+
+    const otpRecord = await this.otpModel
+      .findOne({ email: normalizedEmail, consumedAt: null })
+      .sort({ createdAt: -1 });
+
+    if (!otpRecord) {
+      throw new BadRequestException(
+        'No active verification code found. Please request a new 6-digit code.',
+      );
+    }
+
+    const now = new Date();
+    if (otpRecord.expiresAt < now) {
+      otpRecord.consumedAt = now;
+      await otpRecord.save();
+      throw new BadRequestException(
+        'Verification code has expired. Please request a new 6-digit code.',
+      );
+    }
+
+    if (otpRecord.attempts >= EMAIL_OTP_MAX_ATTEMPTS) {
+      otpRecord.consumedAt = now;
+      await otpRecord.save();
+      throw new BadRequestException(
+        'Too many failed verification attempts. Please request a new code.',
+      );
+    }
+
+    const expectedHash = Buffer.from(otpRecord.codeHash, 'hex');
+    const providedHash = Buffer.from(this.hashOtp(normalizedEmail, dto.code), 'hex');
+    const matches =
+      expectedHash.length === providedHash.length && timingSafeEqual(expectedHash, providedHash);
+
+    if (!matches) {
+      otpRecord.attempts += 1;
+      if (otpRecord.attempts >= EMAIL_OTP_MAX_ATTEMPTS) {
+        otpRecord.consumedAt = now;
+        await otpRecord.save();
+        throw new BadRequestException(
+          'Too many failed verification attempts. Please request a new code.',
+        );
+      }
+      await otpRecord.save();
+      const remaining = EMAIL_OTP_MAX_ATTEMPTS - otpRecord.attempts;
+      throw new BadRequestException(
+        `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+      );
+    }
+
+    otpRecord.consumedAt = now;
+    await otpRecord.save();
+
+    user.isEmailVerified = true;
+    await user.save();
+
+    return this.issueSessionTokens(user);
+  }
+
+  async resendEmailOtp(dto: ResendEmailOtpDto): Promise<{
+    sent: boolean;
+    expiresInSeconds: number;
+    cooldownSeconds: number;
+    devOtp?: string;
+  }> {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const user = await this.userModel.findOne({ email: normalizedEmail });
+    if (!user) {
+      throw new NotFoundException('Account not found for this email address');
+    }
+    if (user.isEmailVerified) {
+      throw new BadRequestException('Email address is already verified. Please sign in.');
+    }
+
+    const otpMeta = await this.issueEmailVerificationOtp(user, true);
+    return {
+      sent: true,
+      expiresInSeconds: otpMeta.expiresInSeconds,
+      cooldownSeconds: Math.floor(EMAIL_OTP_COOLDOWN_MS / 1000),
+      ...(otpMeta.devOtp ? { devOtp: otpMeta.devOtp } : {}),
     };
   }
 
@@ -96,6 +286,11 @@ export class AuthenticationService {
       }
       await user.save();
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    if (!user.isEmailVerified) {
+      await this.issueEmailVerificationOtp(user, false).catch(() => {});
+      throw new ForbiddenException('Please verify your email address before signing in.');
     }
 
     user.failedLoginAttempts = 0;
@@ -165,6 +360,7 @@ export class AuthenticationService {
         email: user.email,
         name: user.name,
         role: user.role,
+        isEmailVerified: Boolean(user.isEmailVerified),
       },
     };
   }
