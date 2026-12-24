@@ -13,6 +13,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { CORRELATION_ID_HEADER, createSuccessResponse } from '@dmarket/common';
 import {
+  ChangePasswordDto,
   LoginDto,
   RefreshTokenDto,
   RegisterDto,
@@ -103,6 +104,19 @@ export class AuthenticationController {
     res.clearCookie('nc_refresh_token');
     res.clearCookie('nc_csrf_token');
     return createSuccessResponse({ loggedOut: true }, 'Logged out');
+  }
+
+  @Post('change-password')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Change password for authenticated user' })
+  async changePassword(@Req() req: Request, @Body() dto: ChangePasswordDto) {
+    const header = req.headers.authorization ?? '';
+    if (!header.startsWith('Bearer ')) {
+      throw new UnauthorizedException('Bearer token required');
+    }
+    const claims = await this.jwtKeyService.verifyToken(header.slice(7));
+    const result = await this.authService.changePassword(claims.sub, dto);
+    return createSuccessResponse(result, 'Password updated successfully.');
   }
 
   @Get('me')

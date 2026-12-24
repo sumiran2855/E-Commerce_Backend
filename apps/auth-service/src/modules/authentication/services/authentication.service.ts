@@ -7,16 +7,19 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import * as argon2 from 'argon2';
 import type { Model } from 'mongoose';
 import { UserRole } from '@dmarket/auth';
+import { INTERNAL_SERVICE_HEADER } from '@dmarket/common';
 import { createDomainEvent } from '@dmarket/event-contracts';
 import { EVENT_PUBLISHER, type EventPublisher } from '@dmarket/messaging';
 import { loadAuthEnv } from '../../../config/auth.env';
 import type {
+  ChangePasswordDto,
   LoginDto,
   RegisterDto,
   ResendEmailOtpDto,
@@ -61,6 +64,8 @@ export interface RegisterResult {
 export class AuthenticationService {
   private readonly logger = new Logger(AuthenticationService.name);
   private readonly env = loadAuthEnv();
+  private readonly userServiceUrl = process.env['USER_SERVICE_URL'] ?? 'http://localhost:4002';
+  private readonly internalSecret = process.env['INTERNAL_SERVICE_SECRET'] ?? '';
 
   constructor(
     @InjectModel(AuthUser.name) private readonly userModel: Model<AuthUserDocument>,
@@ -149,6 +154,19 @@ export class AuthenticationService {
       passwordHash,
       role: UserRole.CUSTOMER,
       isEmailVerified: false,
+    });
+
+    // Automatically create corresponding user profile in user-service; rollback auth user on failure
+    await this.ensureUserProfile({
+      authUserId: created.id,
+      fullName: created.name,
+      email: created.email,
+    }).catch(async (err) => {
+      await this.userModel.deleteOne({ _id: created._id });
+      this.logger.error('Failed to auto-create user profile during registration', err);
+      throw new ServiceUnavailableException(
+        'Unable to initialize user profile. Please try registering again.',
+      );
     });
 
     const otpMeta = await this.issueEmailVerificationOtp(created, false);
@@ -327,6 +345,53 @@ export class AuthenticationService {
     await session.save();
 
     return nextTokens;
+  }
+
+  private async ensureUserProfile(payload: {
+    authUserId: string;
+    fullName: string;
+    email: string;
+    phone?: string;
+  }): Promise<void> {
+    const res = await fetch(`${this.userServiceUrl}/api/v1/users/internal/profiles`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        [INTERNAL_SERVICE_HEADER]: this.internalSecret,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) {
+      throw new Error(`user-service responded with ${res.status}`);
+    }
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<{ changed: boolean }> {
+    const user = await this.userModel.findById(userId);
+    if (!user) {
+      throw new NotFoundException('Account not found');
+    }
+
+    const validCurrent = await argon2.verify(user.passwordHash, dto.currentPassword);
+    if (!validCurrent) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException('New password must be different from your current password');
+    }
+
+    user.passwordHash = await argon2.hash(dto.newPassword, { type: argon2.argon2id });
+    await user.save();
+
+    // Revoke active refresh sessions so other devices must re-authenticate
+    await this.sessionModel.updateMany(
+      { userId: user._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+    );
+
+    return { changed: true };
   }
 
   async logout(rawRefreshToken?: string): Promise<void> {

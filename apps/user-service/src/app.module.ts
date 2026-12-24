@@ -6,6 +6,7 @@ import { createLoggerModule } from '@dmarket/logger';
 import { HealthModule } from '@dmarket/observability';
 import { UserProfile, UserProfileSchema } from './modules/profile/schemas/user-profile.schema';
 import { UserController } from './modules/profile/user.controller';
+import { UserService } from './modules/profile/user.service';
 
 const env = validateServiceEnv(
   baseServiceEnvSchema.extend({
@@ -25,5 +26,7 @@ const env = validateServiceEnv(
     HealthModule.forService('user-service'),
   ],
   controllers: [UserController],
+  providers: [UserService],
+  exports: [UserService],
 })
 export class AppModule {}
